@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="A vanilla JavaScript Markdown editor with live preview and tabbed interface.">
+    <title>Vanilla Markdown Editor</title>
+
+    <!-- CDN for marked.js - Markdown parser -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <!-- CDN for DOMPurify - HTML sanitizer (critical for security when rendering user-supplied HTML) -->
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.0.6/dist/purify.min.js"></script>
+
+    <style>
+        /* Basic Reset & Global Styles */
+        :root {
+            --primary-color: #007bff;
+            --primary-hover-color: #0056b3;
+            --secondary-bg-color: #f8f9fa;
+            --border-color: #dee2e6;
+            --text-color: #343a40;
+            --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
+            --code-bg-color: #e9ecef;
+            --code-text-color: #bd4147;
+            --padding-base: 1rem;
+            --border-radius-base: 0.25rem;
+        }
+
+        *, *::before, *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: var(--font-family);
+            line-height: 1.6;
+            color: var(--text-color);
+            background-color: var(--secondary-bg-color);
+            padding: var(--padding-base);
+            display: flex;
+            justify-content: center;
+            align-items: flex-start; /* Align content to the top */
+            min-height: 100vh;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 1200px;
+            background-color: #fff;
+            border-radius: var(--border-radius-base);
+            box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.1);
+            overflow: hidden;
+            margin-top: 2rem; /* Add some margin from the top */
+        }
+
+        h1 {
+            text-align: center;
+            padding: 1.5rem 0;
+            color: var(--primary-color);
+            border-bottom: 1px solid var(--border-color);
+            margin-bottom: 0; /* Remove default margin */
+        }
+
+        /* Tab Navigation */
+        #markdown-tabs {
+            display: flex;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        #markdown-tabs button {
+            flex: 1;
+            padding: 0.75rem var(--padding-base);
+            border: none;
+            background-color: transparent;
+            cursor: pointer;
+            font-size: 1rem;
+            font-weight: 600;
+            color: var(--text-color);
+            transition: background-color 0.2s, color 0.2s, border-bottom 0.2s;
+            border-bottom: 3px solid transparent;
+            outline: none;
+        }
+
+        #markdown-tabs button:hover:not(.active) {
+            background-color: rgba(0, 123, 255, 0.1);
+            color: var(--primary-color);
+        }
+
+        #markdown-tabs button.active {
+            color: var(--primary-color);
+            border-bottom: 3px solid var(--primary-color);
+        }
+
+        /* Content Areas */
+        #markdown-container {
+            display: flex;
+            flex-direction: row; /* Default to row for larger screens */
+            padding: var(--padding-base);
+            gap: var(--padding-base);
+        }
+
+        #markdown-source,
+        #markdown-output {
+            flex: 1;
+            min-height: 400px;
+            border: 1px solid var(--border-color);
+            border-radius: var(--border-radius-base);
+            padding: var(--padding-base);
+            overflow-y: auto;
+            font-size: 0.95rem;
+            line-height: 1.5;
+            white-space: pre-wrap; /* Preserve whitespace and wrap text */
+            word-wrap: break-word; /* Break long words */
+        }
+
+        #markdown-source {
+            font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, Courier, monospace;
+            resize: vertical; /* Allow vertical resizing */
+            background-color: #fcfcfc;
+        }
+
+        #markdown-source:focus {
+            border-color: var(--primary-color);
+            box-shadow: 0 0 0 0.2rem rgba(0, 123, 255, 0.25);
+            outline: none;
+        }
+
+        #markdown-output {
+            background-color: #fff;
+            border-left: 1px solid var(--border-color); /* Separator */
+        }
+
+        /* Styling for rendered Markdown elements */
+        #markdown-output h1, #markdown-output h2, #markdown-output h3,
+        #markdown-output h4, #markdown-output h5, #markdown-output h6 {
+            color: var(--primary-color);
+            margin-top: 1.5rem;
+            margin-bottom: 0.75rem;
+        }
+        #markdown-output h1 { font-size: 2em; }
+        #markdown-output h2 { font-size: 1.75em; }
+        #markdown-output h3 { font-size: 1.5em; }
+        #markdown-output h4 { font-size: 1.25em; }
+        #markdown-output h5 { font-size: 1em; }
+        #markdown-output h6 { font-size: 0.875em; }
+
+        #markdown-output p {
+            margin-bottom: 1rem;
+        }
+
+        #markdown-output ul, #markdown-output ol {
+            margin-left: 1.5rem;
+            margin-bottom: 1rem;
+        }
+
+        #markdown-output li {
+            margin-bottom: 0.5rem;
+        }
+
+        #markdown-output pre {
+            background-color: var(--code-bg-color);
+            padding: 0.8rem;
+            border-radius: var(--border-radius-base);
+            overflow-x: auto;
+            margin-bottom: 1rem;
+        }
+
+        #markdown-output code {
+            font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, Courier, monospace;
+            background-color: var(--code-bg-color);
+            color: var(--code-text-color);
+            padding: 0.2em 0.4em;
+            border-radius: var(--border-radius-base);
+        }
+        #markdown-output pre code {
+            padding: 0;
+            background-color: transparent;
+            color: inherit;
+        }
+
+        #markdown-output blockquote {
+            border-left: 4px solid var(--border-color);
+            padding-left: 1rem;
+            color: #6c757d;
+            margin-bottom: 1rem;
+        }
+
+        #markdown-output table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 1rem;
+        }
+
+        #markdown-output th, #markdown-output td {
+            border: 1px solid var(--border-color);
+            padding: 0.75rem;
+            text-align: left;
+        }
+
+        #markdown-output th {
+            background-color: var(--secondary-bg-color);
+            font-weight: 600;
+        }
+
+        #markdown-output a {
+            color: var(--primary-color);
+            text-decoration: none;
+        }
+
+        #markdown-output a:hover {
+            text-decoration: underline;
+        }
+
+        /* Utility classes for display */
+        .hidden {
+            display: none !important;
+        }
+
+        /* Responsive Design */
+        @media (max-width: 768px) {
+            #markdown-container {
+                flex-direction: column; /* Stack source and output vertically */
+            }
+
+            #markdown-source,
+            #markdown-output {
+                width: 100%;
+                min-height: 250px; /* Adjust min-height for smaller screens */
+            }
+
+            #markdown-output {
+                border-left: 1px solid var(--border-color); /* Reset border */
+                border-top: 1px solid var(--border-color); /* Add top border for separation */
+            }
+
+            .container {
+                margin-top: 1rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Vanilla Markdown Editor</h1>
+
+        <div id="markdown-tabs">
+            <button id="tab-source" class="active" aria-controls="markdown-source" role="tab" aria-selected="true">Markdown Source</button>
+            <button id="tab-output" aria-controls="markdown-output" role="tab" aria-selected="false">Rendered HTML</button>
+        </div>
+
+        <div id="markdown-container">
+            <textarea id="markdown-source" rows="20" aria-labelledby="tab-source" role="tabpanel" tabindex="0"># Welcome to the Vanilla Markdown Editor!
+
+This is a **single-page application** built with pure HTML, CSS, and JavaScript.
+
+You can type your Markdown content in this "Markdown Source" tab and see the rendered HTML in the "Rendered HTML" tab.
+
+## Features:
+*   **Live Preview**: Changes in the source are immediately reflected.
+*   **Tabbed Interface**: Easily switch between source and preview.
+*   **Responsive Design**: Works well on various screen sizes.
+*   **Secure Rendering**: Uses [DOMPurify](https://github.com/DOMPurify/DOMPurify) to prevent XSS attacks when rendering HTML.
+
+### Example Markdown:
+
+```javascript
+// A simple JavaScript function
+function greet(name) {
+  console.log(`Hello, ${name}!`);
+}
+greet("World");
+```
+
+> "The only way to do great work is to love what you do." - Steve Jobs
+
+*   Item 1
+*   Item 2
+    *   Nested item
+
+Visit [GitHub](https://github.com/markedjs/marked) for more about `marked.js`!
+</textarea>
+            <div id="markdown-output" class="hidden" aria-labelledby="tab-output" role="tabpanel" tabindex="0">
+                <!-- Rendered Markdown will appear here -->
+            </div>
+        </div>
+    </div>
+
+    <script defer>
+        /**
+         * Vanilla Markdown Editor Script
+         * Manages tab switching, Markdown rendering, and content synchronization.
+         */
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- DOM Element References ---
+            const markdownSource = document.getElementById('markdown-source');
+            const markdownOutput = document.getElementById('markdown-output');
+            const tabSourceButton = document.getElementById('tab-source');
+            const tabOutputButton = document.getElementById('tab-output');
+            const markdownTabs = document.getElementById('markdown-tabs');
+
+            // --- Initial Checks & Error Handling ---
+            if (!markdownSource || !markdownOutput || !tabSourceButton || !tabOutputButton || !markdownTabs) {
+                console.error('One or more required DOM elements were not found. Please check HTML structure.');
+                // Exit if critical elements are missing
+                return;
+            }
+
+            // Ensure marked and DOMPurify are loaded from CDN
+            if (typeof marked === 'undefined' || typeof DOMPurify === 'undefined') {
+                console.error('marked.js or DOMPurify.js CDN libraries failed to load. Please check network and script tags.');
+                // Gracefully degrade or disable functionality
+                markdownSource.placeholder = 'Markdown parser or sanitizer not loaded. Please check console for errors.';
+                markdownSource.setAttribute('readonly', 'true');
+                return;
+            }
+
+            // --- Markdown Rendering Function ---
+            /**
+             * Renders the Markdown content from the source textarea to the output div.
+             * It uses marked.js for parsing and DOMPurify for sanitization.
+             */
+            const renderMarkdown = () => {
+                try {
+                    const markdownText = markdownSource.value;
+                    // Parse Markdown to HTML
+                    const rawHtml = marked.parse(markdownText);
+                    // Sanitize the HTML to prevent XSS attacks
+                    const cleanHtml = DOMPurify.sanitize(rawHtml);
+                    markdownOutput.innerHTML = cleanHtml;
+                } catch (error) {
+                    console.error('Error rendering Markdown:', error);
+                    markdownOutput.innerHTML = `<p style="color: red;">Error rendering Markdown: ${error.message}</p>`;
+                }
+            };
+
+            // --- Tab Switching Logic ---
+            /**
+             * Handles tab clicks, activating the selected tab and showing its content.
+             * @param {Event} event - The click event object.
+             */
+            const handleTabClick = (event) => {
+                const clickedButton = event.target.closest('button');
+                if (!clickedButton || !markdownTabs.contains(clickedButton)) {
+                    return; // Not a tab button or not within the tab container
+                }
+
+                // Deactivate all tabs and hide all content areas
+                document.querySelectorAll('#markdown-tabs button').forEach(button => {
+                    button.classList.remove('active');
+                    button.setAttribute('aria-selected', 'false');
+                });
+                markdownSource.classList.add('hidden');
+                markdownOutput.classList.add('hidden');
+
+                // Activate the clicked tab and show its corresponding content
+                clickedButton.classList.add('active');
+                clickedButton.setAttribute('aria-selected', 'true');
+
+                if (clickedButton.id === 'tab-source') {
+                    markdownSource.classList.remove('hidden');
+                    markdownSource.focus(); // Focus on the textarea for better UX
+                    markdownSource.setAttribute('tabindex', '0');
+                    markdownOutput.setAttribute('tabindex', '-1');
+                } else if (clickedButton.id === 'tab-output') {
+                    // Ensure output is up-to-date before showing
+                    renderMarkdown();
+                    markdownOutput.classList.remove('hidden');
+                    markdownOutput.focus(); // Focus on the output div
+                    markdownOutput.setAttribute('tabindex', '0');
+                    markdownSource.setAttribute('tabindex', '-1');
+                }
+            };
+
+            // --- Event Listeners ---
+            // Listen for input changes in the Markdown source textarea
+            markdownSource.addEventListener('input', renderMarkdown);
+
+            // Listen for clicks on the tab buttons (using event delegation on the tab container)
+            markdownTabs.addEventListener('click', handleTabClick);
+
+            // --- Initial Setup ---
+            // Ensure the Markdown source has content for the check.
+            // This is already done in HTML, but a programmatic check/fill is also possible.
+            if (markdownSource.value.trim().length === 0) {
+                markdownSource.value = '# Hello, World!\n\nStart typing your Markdown here.';
+            }
+
+            // Render initial Markdown content on page load
+            renderMarkdown();
+
+            // Set initial tab state (Source tab active, Output hidden)
+            tabSourceButton.classList.add('active');
+            tabSourceButton.setAttribute('aria-selected', 'true');
+            markdownSource.classList.remove('hidden');
+            markdownSource.setAttribute('tabindex', '0');
+            markdownOutput.setAttribute('tabindex', '-1'); // Output hidden and not focusable
+            markdownSource.focus(); // Focus on the source textarea initially
+        });
+    </script>
+</body>
+</html>
